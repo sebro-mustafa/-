@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>منصة ذكية - المدينة المنورة </title>
+<link rel="shortcut icon" href="img/img2.png" type="image/x-icon">
+
+<!-- Leaflet CSS -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+
+<!-- Google Fonts -->
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500&display=swap" rel="stylesheet">
+
+<style>
+    img{
+        width: 100%;
+        height: 100%;
+    }
+body {
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    direction: rtl;
+    margin: 0;
+    padding: 0;
+    background: url('img/img1.png') no-repeat center center  / cover fixed ;
+    color: #ffffff;
+}
+body::before {
+    content: "";
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background:rgb(40 39 42 / 34%);
+    z-index: -1;
+}
+header {
+    background: rgba(0, 50, 100, 0.85);
+    color: #6aa34b;
+    text-align: center;
+    padding: 2rem 1rem;
+    font-family: 'Orbitron', sans-serif;
+    border-bottom: 2px solid #26517B;
+}
+header h1 {
+    margin: 0.2rem 0;
+    font-size: 2rem;
+}
+header p {
+    font-size: 1rem;
+    color: #b2ff59;
+}
+main {
+    padding: 2rem;
+    max-width: 1100px;
+    margin: auto;
+}
+.controls {
+    background-color: rgba(0,0,0,0.6);
+    padding: 1.2rem;
+    border-radius: 15px;
+    margin-bottom: 1.5rem;
+    border: 1px solid #26517B;
+}
+label {
+    font-weight: bold;
+    font-size: 1.1rem;
+    color: #ffffff;
+}
+select, button {
+    padding: 0.6rem 1rem;
+    margin-top: 0.5rem;
+    margin-bottom: 0.5rem;
+    border-radius: 8px;
+    border: 1px solid #26517B;
+    background-color: #26517B;
+    color: white;
+    font-weight: bold;
+    cursor: pointer;
+    transition: 0.3s;
+}
+button:hover {
+    background-color: #4777a6;
+}
+.results {
+    background-color: rgba(0,0,0,0.7);
+    padding: 1rem;
+    border-radius: 15px;
+    margin-bottom: 1.5rem;
+    border: 1px solid #26517B;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.5);
+    color: #ffffff;
+}
+#map {
+    height: 500px;
+    border-radius: 15px;
+    border: 2px solid #26517B;
+    box-shadow: 0 6px 12px rgba(0,0,0,0.5);
+}
+</style>
+</head>
+<body>
+
+<header>
+    <h1>منصة ذكية لتحليل التربة 🌱🚀</h1>
+    <p>المدينة المنورة | دعم السعودية الخضراء وابتكار المزارع المستقبلية</p>
+</header>
+
+<main>
+    <div class="controls">
+        <label for="area">اختر المنطقة:</label>
+        <select id="area">
+            <option value="north">المدينة الشمالية</option>
+            <option value="south">المدينة الجنوبية</option>
+            <option value="east">المدينة الشرقية</option>
+            <option value="west">المدينة الغربية</option>
+        </select>
+        <br>
+        <button onclick="analyzeSoil()">تحليل التربة والتوصية</button>
+    </div>
+
+    <div class="results" id="results">
+        اختر المنطقة واضغط على "تحليل التربة والتوصية" لعرض النتائج.
+    </div>
+
+    <div id="map"></div>
+</main>
+
+<!-- Leaflet JS -->
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+<script>
+    // إنشاء الخريطة مركزة على المدينة المنورة
+    const map = L.map('map').setView([24.5247, 39.5692], 11);
+
+    // إضافة خريطة Satellite مجانية من Esri
+    const satelliteLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+        attribution: 'Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics',
+        maxZoom: 20
+    }).addTo(map);
+
+    // بيانات المناطق التجريبية + NDVI
+    const soilData = {
+        north: {desc: 'أفضل مناطق الزراعة: شمال المدينة، رملية متوسطة الرطوبة.', crop: 'نخيل وقمح', coords: [24.62, 39.58], ndvi: 0.6},
+        south: {desc: 'أفضل مناطق الزراعة: جنوب المدينة، طينية عالية الرطوبة.', crop: 'خضروات وأعلاف', coords: [24.45, 39.57], ndvi: 0.8},
+        east: {desc: 'أفضل مناطق الزراعة: شرق المدينة، رطوبة منخفضة.', crop: 'نخيل وأشجار مثمرة', coords: [24.53, 39.65], ndvi: 0.4},
+        west: {desc: 'أفضل مناطق الزراعة: غرب المدينة، تربة فقيرة ورطوبة منخفضة.', crop: 'محاصيل مقاومة للجفاف', coords: [24.52, 39.50], ndvi: 0.3}
+    };
+
+    let marker;
+
+    // دالة تحويل NDVI إلى لون
+    function ndviToColor(ndvi) {
+        if(ndvi > 0.7) return '#00c853'; // أخضر صحي
+        else if(ndvi > 0.4) return '#ffd600'; // أصفر متوسط
+        else return '#ff6d00'; // أحمر ضعيف
+    }
+
+    function analyzeSoil() {
+        const area = document.getElementById('area').value;
+        const data = soilData[area];
+
+        // تحديث النتائج النصية
+        const resultsDiv = document.getElementById('results');
+        resultsDiv.innerHTML = `
+            ${data.desc} <br>
+            المحصول الموصى به: ${data.crop} <br>
+            <strong>NDVI (مؤشر صحة النبات):</strong> ${data.ndvi}
+        `;
+        resultsDiv.style.borderColor = ndviToColor(data.ndvi);
+
+        // إضافة / تحديث Marker مع لون NDVI
+        if(marker) map.removeLayer(marker);
+        marker = L.circle(data.coords, {
+            color: ndviToColor(data.ndvi),
+            fillColor: ndviToColor(data.ndvi),
+            fillOpacity: 0.5,
+            radius: 2500
+        }).addTo(map);
+
+        map.setView(data.coords, 12);
+    }
+
+    // رسم طبقة NDVI لكل المناطق عند تحميل الخريطة
+    for (const key in soilData) {
+        const data = soilData[key];
+        L.circle(data.coords, {
+            color: ndviToColor(data.ndvi),
+            fillColor: ndviToColor(data.ndvi),
+            fillOpacity: 0.4,
+            radius: 2000
+        }).addTo(map).bindPopup(`${data.crop} | NDVI: ${data.ndvi}`);
+    }
+
+</script>
+
+</body>
+</html>
